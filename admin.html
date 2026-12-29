@@ -12,24 +12,33 @@ const D={...S,photo:"photo.jpg",t:{name:"OMID HOSSEIN SHARIFI",est:"EST. 2003",r
 const merge=s=>{S={...D,...s,t:{...D.t,...(s&&s.t)}};for(const k of["sites","graphics"])S[k]=S[k].map(w=>typeof w==="string"?{src:w,title:""}:w)};
 merge(S);
 function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
-async function api(a,body){
-  const o=body?{method:"POST",headers:{"X-Panel":"1"},body:body instanceof FormData?body:JSON.stringify(body)}:{};
-  let j;try{j=await(await fetch("api.php?a="+a,o)).json()}catch{throw Error("پنل فقط روی هاست دارای PHP کار می‌کند")}
-  if(j.error)throw Error(j.error);return j;
+const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))),b=>b.toString(16).padStart(2,"0")).join("");
+async function loadData(){const r=await fetch("data.json?"+Date.now(),{cache:"no-store"});if(r.ok)merge(await r.json())}
+async function check(u,p){
+  await loadData();
+  const ok=S.auth?u===S.auth.u&&await sha(p)===S.auth.h:u==="admin"&&p==="omiudx2026";
+  if(!ok)throw Error("کاربر گرامی، نام کاربری یا رمز عبور وارد‌شده صحیح نمی‌باشد.");
+  sessionStorage.setItem("ok","1");
 }
 const run=f=>async()=>{try{await f()}catch(e){alert(e.message)}};
 const field=(ph,value="",type="text")=>el("input",{placeholder:ph,value,type,title:ph});
 const btn=(t,f)=>el("button",{type:"button",textContent:t,onclick:run(f)});
-const save=async()=>{await api("save",{site:S})};
-async function upload(file){const d=new FormData();d.append("img",file);return(await api("upload",d)).path}
+const save=async()=>{};
+const download=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));const a=el("a",{href:url,download:"data.json"});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)};
+async function upload(file,max=900){
+  const img=await createImageBitmap(file), k=Math.min(1,max/Math.max(img.width,img.height));
+  const c=el("canvas",{width:Math.round(img.width*k),height:Math.round(img.height*k)});
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.82);
+}
 function login(){
   const u=field("نام کاربری"),p=field("رمز عبور","","password");
-  dlg.replaceChildren(el("h3",{textContent:"ورود مدیر"}),u,p,btn("ورود",async()=>{await api("login",{user:u.value,pass:p.value});const j=await api("get");if(j.site)merge(j.site);panel()}),btn("بازگشت به سایت",()=>location.href="index.html"));
+  dlg.replaceChildren(el("h3",{textContent:"ورود مدیر"}),u,p,btn("ورود",async()=>{await check(u.value.trim().toLowerCase(),p.value);panel()}),btn("بازگشت به سایت",()=>location.href="index.html"));
 }
 function panel(){
   const input=(label,obj,k,area)=>{const i=el(area?"textarea":"input",{value:obj[k]});if(area)i.rows=3;i.oninput=()=>obj[k]=i.value;return el("label",{},label,i)};
   const head=t=>el("h3",{textContent:t});
-  const filePick=(label,done,multiple)=>{const f=el("input",{type:"file",accept:"image/*",multiple});f.onchange=run(async()=>{for(const x of f.files)done(await upload(x));await save();panel()});return el("label",{},label,f)};
+  const filePick=(label,done,multiple)=>{const f=el("input",{type:"file",accept:"image/*",multiple});f.onchange=run(async()=>{for(const x of f.files)done(await upload(x,label.includes("اصلی")?2576:900));await save();panel()});return el("label",{},label,f)};
   const move=async(k,i,d)=>{const j=i+d;if(j<0||j>=S[k].length)return;[S[k][i],S[k][j]]=[S[k][j],S[k][i]];await save();panel()};
   const works=[["sites","سایت‌ها"],["graphics","طراحی‌های گرافیکی"]].flatMap(([k,n])=>[head(n),
     ...S[k].map((w,i)=>el("fieldset",{},el("img",{src:w.src,alt:"",width:90}),input("عنوان",w,"title"),filePick("تعویض عکس",p=>w.src=p),
@@ -37,12 +46,11 @@ function panel(){
     filePick("افزودن نمونه‌کار",p=>S[k].push({src:p,title:""}),true)]);
   const contact=[["phone","شماره موبایل (با ‎+98)"],["email","ایمیل"],["instagram","آیدی اینستاگرام"],["telegram","آیدی تلگرام"]].map(([k,n])=>input(n,S,k));
   const texts=[["name","نام انگلیسی"],["est","سال"],["role","عنوان شغلی"],["bio","متن معرفی",1],["footer","متن پایین سایت",1],["btnSites","دکمه‌ی سایت‌ها"],["btnGraphics","دکمه‌ی گرافیک"],...[0,1,2,3,4,5].map(i=>["b"+i,"دکمه‌ی "+D.t["b"+i]])].map(([k,n,a])=>input(n,S.t,k,a));
-  const u=field("نام کاربری جدید"),o=field("رمز فعلی","","password"),p=field("رمز جدید (حداقل ۸ حرف)","","password");
-  const saveBtn=()=>btn("ذخیره‌ی تغییرات",async()=>{await save();alert("ذخیره شد")});
+  const nu=field("نام کاربری جدید"),np=field("رمز جدید","","password");
+  const saveBtn=()=>btn("دانلود فایل تغییرات (data.json)",download);
   dlg.replaceChildren(head("مشخصات و لینک‌ها"),...contact,head("متن‌ها و اسم دکمه‌ها"),...texts,saveBtn(),
     head("عکس اصلی"),el("img",{src:S.photo,alt:"",width:90}),filePick("تعویض عکس اصلی",x=>S.photo=x),
-    ...works,saveBtn(),head("تغییر نام کاربری و رمز"),u,o,p,btn("تغییر",async()=>{await api("account",{user:u.value,old:o.value,pass:p.value});alert("تغییر کرد")}),
-    btn("خروج",async()=>{await api("logout",{});location.href="index.html"}),btn("بازگشت به سایت",()=>location.href="index.html"));
+    ...works,saveBtn(),head("تغییر نام کاربری و رمز"),nu,np,btn("ثبت رمز جدید",async()=>{if(!nu.value.trim()||!np.value)throw Error("هر دو کادر را پر کنید");S.auth={u:nu.value.trim().toLowerCase(),h:await sha(np.value)};alert("ثبت شد. حالا فایل را دانلود و آپلود کنید.")}),saveBtn(),btn("خروج",()=>{sessionStorage.removeItem("ok");location.href="index.html"}),btn("بازگشت به سایت",()=>location.href="index.html"));
 }
-api("me").then(async j=>{if(!j.ok)return login();const d=await api("get");if(d.site)merge(d.site);panel()}).catch(()=>login());
+if(sessionStorage.getItem("ok"))loadData().then(panel);else login();
 </script></body></html>
